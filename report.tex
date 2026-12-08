@@ -1,0 +1,275 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[italian]{babel}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{hyperref}
+\usepackage{caption}
+\usepackage{float}
+\floatplacement{table}{H}
+\floatplacement{figure}{H}
+
+% Comandi in italiano per lo pseudocodice
+\floatname{algorithm}{Algoritmo}
+\algrenewcommand\algorithmicrequire{\textbf{Input:}}
+\algrenewcommand\algorithmicensure{\textbf{Output:}}
+
+\title{Pianificazione di interventi di manutenzione e riqualificazione comunale\\
+\large Progetto di Ricerca Operativa}
+\author{Matteo Giovannola \\ Gaia Minutilli \\ Ahmed Fouad}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+% ================================================================
+\section{Introduzione}
+% 1/2 pagina: il problema in parole, cosa si consegna, struttura del report.
+Un comune deve scegliere quali interventi finanziare con un budget limitato,
+massimizzando il beneficio sociale. Si propongono un modello base (zaino 0-1),
+un modello esteso con calendario settimanale, capacità dei cantieri, precedenze e
+incompatibilità, e un'euristica costruttiva. Tutti i modelli sono formulati in
+forma parametrica (Sez.~\ref{sec:base}--\ref{sec:euristica}) e applicati
+all'istanza solo nella Sez.~\ref{sec:risultati}. Il codice è nel notebook allegato.
+
+% ================================================================
+\section{Modello base}\label{sec:base}
+\paragraph{Insiemi e parametri.} 
+\begin{itemize}
+  \item $I$: interventi selezionabili;
+  \item $c_i\ge 0$: costo dell'$i$-esimo intervento (se eseguito);
+  \item $v_i\ge 0$: beneficio dell'$i$-esimo intervento (se eseguito);
+  \item $B\ge 0$: budget prestabilito.
+\end{itemize} 
+\paragraph{Variabili.} 
+
+$x_i\in\{0,1\}$, pari a 1 se l'intervento $i$ è finanziato, 0 altrimenti.
+
+\begin{align}
+\max\ & \sum_{i\in I} v_i x_i \\
+\text{s.t.}\ & \sum_{i\in I} c_i x_i \le B \\
+& x_i \in \{0,1\} && \forall i\in I
+\end{align}
+Il modello è un problema dello zaino (interventi indivisibili).
+
+% ================================================================
+\newpage
+\section{Modello esteso}\label{sec:esteso}
+\paragraph{Ulteriori insiemi e parametri.} 
+
+\begin{itemize}
+  \item $T=\{1,\dots,H\}$, settimane dell'orizzonte;
+  \item $d_i\in\mathbb{Z}_{\ge1}$, durata dell'i-esimo intervento (in settimane);
+  \item $K_t$, cantieri massimi nella settimana $t$;
+  \item  $P\subseteq I\times I$, coppie ordinate $(i, j)$ in cui l'intervento i-esimo deve precedere l'intervento j-esimo,
+   e la selezione del j-esimo implica la selezione dell'i-esimo intervento; 
+  \item $\epsilon \subseteq \{(i, j) : i,j\in I, i \neq j\}$, indica le coppie incompatibili;
+  \item $S_i=\{t\in T: t+d_i-1\le H\}$, costituisce l'insieme degli avvii ammissibili,
+   il che garantisce il completamente dell'intervento i-esimo entro l'orizzonte avviandolo nella settimana t.
+\end{itemize}
+
+\paragraph{Variabili.} 
+Si introducono le seguenti variabili, estendendo quelle del modello base:
+
+\begin{itemize}
+  \item $x_i\in\{0,1\}$ come nel modello base;
+  \item $y_{it}\in\{0,1\}$, $t\in S_i$, pari a 1 se l'intervento $i$ inizia nella settimana $t$.
+\end{itemize}
+
+\paragraph{Funzione obiettivo e vincoli.}
+In questo caso la funzione obiettivo è la stessa del modello base (Vedi~\ref{sec:base}), mentre si aggiungono i seguenti vincoli: 
+
+\begin{align}
+\max\ & \sum_{i\in I} v_i x_i \label{eq:obj}\\
+\text{s.t.}\ & \sum_{i\in I} c_i x_i \le B \label{eq:budget}\\
+& \sum_{t\in S_i} y_{it} = x_i && \forall i\in I \label{eq:avvio}\\
+& \sum_{i\in I}\ \sum_{\substack{s\in S_i\\ s\le t\le s+d_i-1}} y_{is} \le K_t && \forall t\in T \label{eq:cap}\\
+& x_j \le x_i && \forall (i,j)\in P \label{eq:cond}\\
+& \sum_{\substack{s\in S_j\\ s\le t}} y_{js} \le \sum_{\substack{s\in S_i\\ s\le t-d_i}} y_{is} && \forall (i,j)\in P,\ t\in T \label{eq:prec}\\
+& x_i + x_j \le 1 && \forall \{i,j\}\in \epsilon \label{eq:inc}\\
+& x_i\in\{0,1\},\ y_{it}\in\{0,1\}
+\end{align}
+\noindent
+
+\newpage
+
+\begin{itemize}
+  \item \eqref{eq:obj}: funzione obiettivo (massimizzare il beneficio);
+  \item \eqref{eq:budget}: impone che l'insieme degli interventi selezionati non superi il budget prestabilito;
+  \item \eqref{eq:avvio}: impone che l'intervento i-esimo, se selezionato, viene avviato esattamente 1 volta;
+  \item \eqref{eq:cap}: impone che nella settimana $t$ ci siano un massimo di $K_t$ cantieri attivi; ****
+  \item \eqref{eq:cond}: impone la proposizione $x_j \Rightarrow x_i$ (la selezione dell'intervento $j$ implica la precedente selezione dell'intervento $i$);
+  \item \eqref{eq:prec}: impone che $j$ può essere avviato entro $t$ solo se $i$ è stato avviato entro $t-d_i$, cioè è già terminato
+  \item \eqref{eq:inc}: impone che l'intervento $i$ e l'intervento $j$ non possono essere selezionati contemporaneamente.
+\end{itemize}
+
+% ================================================================
+\newpage
+\section{Euristica costruttiva parametrica}\label{sec:euristica}
+
+Si propone la costruzione di 1 euristica, che fa può far fronte a 3 ordinamenti iniziali secondo criteri diversi:
+
+\begin{itemize}
+  \item ordine per beneficio $v_i$;
+  \item ordine per rapporto $v_i / d_i$;
+  \item ordine per rapporto $v_i / (d_i + c_i)$.
+\end{itemize}
+
+\begin{algorithm}[h]
+\caption{Euristica costruttiva greedy}
+\begin{algorithmic}[1]
+\Require $I,c,v,B,d,H,K,P,\epsilon$
+\Ensure insieme selezionato $X$ e avvii $s_i$
+\State si ordina l'insieme degli interventi I
+\State $X\gets\emptyset$
+\State spesa $\gets 0$
+\State occ$_t\gets 0$
+\For{$i \in I $ nell'ordine} 
+  \If{spesa + $c_i$ > B} scarta $i$
+  \EndIf
+  \If{$i$ è incompatibile con un $j \in X$} scarta $i$
+  \EndIf
+  \If{un predecessore di $i \notin X$} scarta $i$
+  \EndIf
+  \State $t_{min} \gets$ settimana dopo la fine dei predecessori di i (1 se non ne ha)
+  \State cerca la prima settimana $t \ge t_{min}$ tale che:
+    \begin{itemize} 
+      \item $i$ finisce entro $H$;
+      \item  $occ_w < K_w$, $ \forall w \in [t, t + d_i -1]$, ossia che in quella settimana c'è un cantiere libero
+    \end{itemize} 
+  \If{$\nexists t $ che rispetta tali condizioni} scarta i
+  \EndIf
+  \State $X \gets X \cup \{i\}$
+  \State $spesa \gets spesa + c_i$
+  \State $s_i \gets t$
+  \State $occ_w \gets occ_w + 1$, $\forall w \in [t, t + d_i -1]$
+\EndFor
+
+\State \Return $X$ e $s_i$ 
+\end{algorithmic}
+\end{algorithm}
+% TODO: complessità (O(|Lambda| |I|^2 H) circa) e limiti (miopia, nessuna ricerca locale).
+
+\paragraph{Scelta costruttiva.}
+Si adotta una tecnica algoritmica greedy (quindi no backtracking), ossia si cerca la soluzione migliore ammissibile nell'immediato, quindi le soluzioni proposte sono sempre ammissibili,
+poichè se un intervento non supera un controllo viene scartato.
+
+\paragraph{Complessità.}
+La complessità temporale di tale algoritmo è 
+\begin{align}
+  T(n) = O(n \times \log n + n \times (|\epsilon| + |P| + H^2))
+\end{align}
+
+% ================================================================
+\newpage
+\section{Applicazione all'istanza}\label{sec:risultati}
+L'istanza ha $|I|=8$ interventi, $B=18$ unità di budget, $H=4$ settimane di orizzonte, $K_t=2$ $ \forall t \in T$ cantieri massimi attivi,
+$P=\{(A,B)\}$ vincoli di precedenza e $\epsilon=\{\{C,G\}\}$ vincoli di incompatibilità (Tab.~\ref{tab:dati}).
+I modelli sono risolti con PuLP 2.9 e il solutore CBC; l'euristica è applicata
+con ciascuno dei tre criteri di ordinamento, senza modificarne la logica in base
+alla soluzione ottima. Tutte le soluzioni, ottime ed euristiche, sono state
+controllate con una funzione di verifica indipendente, che ne ha confermato
+l'ammissibilità. I risultati sono riassunti in Tab.~\ref{tab:risultati}.
+
+\input{tables/dati.tex}
+\input{tables/risultati.tex}
+
+\subsection{Modello base e modello esteso}
+Il modello base sceglie $\{B,F,G,H\}$, con beneficio 39 e spesa 18: il budget è
+interamente utilizzato. Questa soluzione non è ammissibile per il modello esteso,
+perché B può essere selezionato solo insieme ad A.
+Il modello esteso sceglie $\{A,C,E,F,H\}$, con beneficio 38 e spesa 18. B non
+viene scelto perché richiederebbe anche A, con un costo complessivo di 11 e
+quattro settimane consecutive di un cantiere; G, che dura tre settimane, occupa
+a lungo un cantiere. Nel calendario ottimo (Fig.~\ref{fig:gantt2}) entrambi i
+cantieri sono occupati in tutte e quattro le settimane: con $K_t=2$ la capacità,
+più che il budget, è il vincolo che limita la soluzione.
+L'ottimo non è unico: esistono altri calendari con lo stesso beneficio, e il
+solutore ne restituisce uno qualsiasi.
+
+\newpage
+\subsection{Euristica con due cantieri}
+\begin{itemize}
+  \item \textbf{Criterio $v_i$} (beneficio 34, gap 10.5\%). B viene scartato perché A non è ancora stato scelto;
+  G e D, lunghi tre settimane, occupano entrambi i cantieri nelle settimane 1--3,
+  quindi A e F non trovano spazio e C è incompatibile con G. Restano E e H nella
+  settimana 4.
+  \item \textbf{Criterio $v_i/d_i$} (beneficio 30, gap 21.1\%). Vengono preferiti
+  gli interventi brevi: E e H nella settimana 1, A e F nelle settimane 2--3.
+  I cantieri sono pieni nelle settimane 1--3 e nessun intervento rimasto entra
+  nella sola settimana 4, che resta vuota; la spesa è 14.
+  \item \textbf{Criterio $v_i/(d_i+c_i)$} (beneficio 29, gap 23.7\%). Sceglie
+  E, H, F e C; G viene scartato perché incompatibile con C, A e D per mancanza
+  di settimane libere. La spesa è solo 13.
+\end{itemize}
+In tutti e tre i casi B viene esaminato prima del suo predecessore A e viene
+quindi scartato: è un limite strutturale dell'algoritmo, che non torna sulle
+decisioni prese.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\linewidth]{figures/gantt_K2.pdf}
+\caption{Calendario settimanale con al massimo due cantieri: soluzione ottima
+del modello esteso e soluzioni dell'euristica con i tre criteri.}
+\label{fig:gantt2}
+\end{figure}
+
+\newpage
+\subsection{Sensitività: tre cantieri}
+Ripetendo la Parte B con $K_t=3$ e lasciando invariati gli altri dati, l'ottimo
+esteso sale a 39 con $\{C,D,E,F,H\}$: lo stesso valore del modello base, anche se
+con un insieme diverso di interventi. Il cantiere in più recupera quindi
+l'unico punto perso con $K_t=2$.
+Con più capacità il comportamento dell'euristica si inverte: i criteri
+$v_i/d_i$ e $v_i/(d_i+c_i)$ trovano entrambi $\{A,C,E,F,H\}$ (beneficio 38, gap
+2.6\%), mentre il criterio $v_i$ si ferma a 36 con $\{A,D,G,H\}$ (gap 7.7\%):
+A, D e G esauriscono quasi tutto il budget e non lasciano spazio a F, C ed E.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\linewidth]{figures/gantt_K3.pdf}
+\caption{Calendario settimanale con al massimo tre cantieri.}
+\label{fig:gantt3}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.7\linewidth]{figures/confronto_beneficio.pdf}
+\caption{Beneficio totale dell'ottimo esteso e dei tre criteri dell'euristica,
+per due e tre cantieri. La linea tratteggiata è il beneficio del modello base
+(39): poiché il modello base è un rilassamento del modello esteso, nessuna
+soluzione con calendario può superarla.}
+\label{fig:confronto}
+\end{figure}
+
+% ================================================================
+\newpage
+\section{Conclusioni}
+Introducendo il calendario, la capacità dei cantieri diventa il vincolo più
+stringente: con due cantieri il beneficio ottimo scende da 39 a 38, mentre con
+tre torna al valore del modello base. Il modello base, che ignora il
+calendario, è infatti una "semplificazione" del modello esteso: il suo valore (39) è
+un limite superiore per qualunque soluzione con calendario, e la distanza da
+esso misura quanto costano i vincoli temporali.
+
+L'euristica produce sempre soluzioni ammissibili in tempo polinomiale, con un gap
+compreso tra il 2.6\% e il 23.7\%. Nessun criterio di ordinamento domina gli
+altri (Fig.~\ref{fig:confronto}): con due cantieri il migliore è il più semplice,
+$v_i$, mentre con tre lo sono quelli che considerano durata e costo. Il criterio
+migliore dipende quindi dall'istanza e non si può stabilire a priori.
+
+I limiti principali sono la miopia della scelta greedy, che non torna sulle
+decisioni prese, e la gestione delle precedenze: un intervento esaminato prima
+del suo predecessore viene sempre scartato, come accade a B. Inoltre il criterio
+$v_i/(d_i+c_i)$ somma settimane e unità monetarie, quindi l'ordinamento dipende
+dalle unità di misura scelte. Possibili miglioramenti sono valutare un intervento
+insieme ai suoi predecessori, normalizzare le risorse (ad esempio
+$v_i/(c_i/B + d_i/\sum_t K_t)$) e aggiungere una fase di ricerca locale dopo la
+costruzione.
+
+\end{document}
