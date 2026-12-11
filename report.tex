@@ -102,7 +102,7 @@ In questo caso la funzione obiettivo è la stessa del modello base (Vedi~\ref{se
   \item \eqref{eq:obj}: funzione obiettivo (massimizzare il beneficio);
   \item \eqref{eq:budget}: impone che l'insieme degli interventi selezionati non superi il budget prestabilito;
   \item \eqref{eq:avvio}: impone che l'intervento i-esimo, se selezionato, viene avviato esattamente 1 volta;
-  \item \eqref{eq:cap}: impone che nella settimana $t$ ci siano un massimo di $K_t$ cantieri attivi; ****
+  \item \eqref{eq:cap}: impone che nella settimana $t$ ci siano un massimo di $K_t$ cantieri attivi;
   \item \eqref{eq:cond}: impone la proposizione $x_j \Rightarrow x_i$ (la selezione dell'intervento $j$ implica la precedente selezione dell'intervento $i$);
   \item \eqref{eq:prec}: impone che $j$ può essere avviato entro $t$ solo se $i$ è stato avviato entro $t-d_i$, cioè è già terminato
   \item \eqref{eq:inc}: impone che l'intervento $i$ e l'intervento $j$ non possono essere selezionati contemporaneamente.
@@ -247,29 +247,75 @@ soluzione con calendario può superarla.}
 \label{fig:confronto}
 \end{figure}
 
+\newpage
+\section{Esperimento su istanze casuali}
+Si generano adesso $N = 300$ istanze casuali con la stessa struttura dell'istanza data, ossia:
+
+\begin{itemize}
+  \item orizzonte $H = 4$ settimane;
+  \item 8 interventi totali, ognuno con la propria durata (tra 1 e 3 settimane);
+  \item budget $B$ che varia tra il $20\%$ e l' $80\%$ del totale complessivo dei costi del interventi;
+  \item 1 precedenza;
+  \item 1 incompatibilità;
+  \item $K \in \{1, 2, 3, 4\}$ cantieri attivi.
+\end{itemize}
+
+Su queste $N$ istanze, si calcoleranno media e deviazione standard del gap in \% del valore tra ottimo e euristica 
+(calcolata con i 3 diversi criteri di ordinamento) sia globale che per valore di $K$.
+Il gap è dato da:
+
+$$\text{gap} = \frac{z_{\text{ottimo}} - z_{\text{euristica}}}{z_{\text{ottimo}}}.$$
+
+Dai risultati del notebook emerge che:
+
+\input{tables/stats_globali.tex}
+
+quindi globalmente (ossia non separando i risultati per i $K$ cantieri attivi), si può affermare che statisticamente il "migliore" 
+criterio è $v / (d + c)$ poichè possiede gap medio e deviazione standard minore tra i 3, oltre che trova l'ottimo il 47\% dei casi. 
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.7\linewidth]{figures/confronto_criteri_stats_globale.pdf}
+\caption{Statistiche globali per ogni criterio.}
+\label{fig:stats_globali}
+\end{figure}
+
+Si mostrano invece le statistiche suddividendo per $K$:
+
+\input{tables/stats_k.tex}
+
+Si nota che con $K = 1$ il criterio migliore è $v / d$ poichè il vincolo più stringente è proprio $K$, dunque essendo tale criterio quello che 
+ha più attenzione rispetto alla durata penalizza quelli con una durata eccessiva.
+Invece con i restanti valori di $K$ il migliore statisticamente è $v / (d + c)$, poichè in quei casi, in cui il vincolo sui 
+cantieri attivi è meno stringente, diventa il budget $B$ quello più stringente, ed essendo tale criterio l'unico che tiene conto del costo 
+di ogni singolo intervento penalizza quelli di costo maggiore.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.7\linewidth]{figures/confronto_criterio_stats.pdf}
+\caption{Statistiche globali per ogni criterio.}
+\label{fig:stats_per_criterio}
+\end{figure}
+
 % ================================================================
 \newpage
 \section{Conclusioni}
 Introducendo il calendario, la capacità dei cantieri diventa il vincolo più
-stringente: con due cantieri il beneficio ottimo scende da 39 a 38, mentre con
-tre torna al valore del modello base. Il modello base, che ignora il
-calendario, è infatti una "semplificazione" del modello esteso: il suo valore (39) è
-un limite superiore per qualunque soluzione con calendario, e la distanza da
-esso misura quanto costano i vincoli temporali.
+stringente: con due cantieri l'ottimo scende da 39 a 38, con tre torna a 39. Il
+modello base è un rilassamento del modello esteso e il suo valore è un limite
+superiore per ogni soluzione con calendario.
 
 L'euristica produce sempre soluzioni ammissibili in tempo polinomiale, con un gap
-compreso tra il 2.6\% e il 23.7\%. Nessun criterio di ordinamento domina gli
-altri (Fig.~\ref{fig:confronto}): con due cantieri il migliore è il più semplice,
-$v_i$, mentre con tre lo sono quelli che considerano durata e costo. Il criterio
-migliore dipende quindi dall'istanza e non si può stabilire a priori.
+tra il 2.6\% e il 23.7\%; sull'istanza assegnata nessun criterio domina gli altri
+(Fig.~\ref{fig:confronto}). Sulle 300 istanze casuali il criterio più
+affidabile in media è $v_i/(d_i+c_i)$ (gap medio 6.9\%, contro l'8.8\% di $v_i$
+e il 12.4\% di $v_i/d_i$), tranne con un solo cantiere, dove $v_i/d_i$ lo
+raggiunge. Conviene quindi rapportare il beneficio alla risorsa più scarsa o,
+dato il costo trascurabile, eseguire tutti e tre i criteri e tenere il migliore.
 
-I limiti principali sono la miopia della scelta greedy, che non torna sulle
-decisioni prese, e la gestione delle precedenze: un intervento esaminato prima
-del suo predecessore viene sempre scartato, come accade a B. Inoltre il criterio
-$v_i/(d_i+c_i)$ somma settimane e unità monetarie, quindi l'ordinamento dipende
-dalle unità di misura scelte. Possibili miglioramenti sono valutare un intervento
-insieme ai suoi predecessori, normalizzare le risorse (ad esempio
-$v_i/(c_i/B + d_i/\sum_t K_t)$) e aggiungere una fase di ricerca locale dopo la
-costruzione.
-
+I limiti principali sono la miopia della scelta greedy e la gestione delle
+precedenze: un intervento esaminato prima del suo predecessore viene scartato,
+come accade a B. Possibili miglioramenti sono valutare un intervento insieme ai
+suoi predecessori, normalizzare le risorse nel criterio (ad esempio
+$v_i/(c_i/B + d_i/\sum_t K_t)$) e aggiungere una fase di ricerca locale.
 \end{document}
